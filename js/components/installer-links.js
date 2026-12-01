@@ -113,7 +113,26 @@ function openInstallerLinkBuilder(prefill){
   const selectedSet = new Set(prefill?.fiches || FICHES.map(f=>f.code));
   const exceptions = prefill?.exceptions || {};
 
-  FICHES.forEach((f, index) => {
+  // Liste regroupée par secteur (même ordre que la page d'accueil), puis par code de fiche :
+  // famille (BAR-EN, BAR-TH…) puis numéro croissant. data-index garde l'index d'origine dans FICHES.
+  const sectorOf = f => (typeof ficheCategory === 'function') ? ficheCategory(f) : (Array.isArray(f.sector) ? 'mixte' : f.sector);
+  const order = (typeof SECTOR_ORDER !== 'undefined') ? SECTOR_ORDER : ['res','ter','indus','agri','reseaux','transport','mixte'];
+  const rank = k => { const i = order.indexOf(k); return i < 0 ? order.length : i; };
+  const sorted = FICHES.map((f, index) => ({f, index, sec: sectorOf(f)}))
+    .sort((a, b) => rank(a.sec) - rank(b.sec) || a.f.code.localeCompare(b.f.code, 'fr', {numeric:true}));
+  let currentSec = null;
+
+  sorted.forEach(({f, index, sec}) => {
+    if(sec !== currentSec){
+      currentSec = sec;
+      const meta = (typeof SECTOR_META !== 'undefined' && SECTOR_META[sec]) || {label: sec};
+      const count = sorted.filter(x => x.sec === sec).length;
+      const head = document.createElement('div');
+      head.className = 'installer-sector-head';
+      head.style.cssText = 'margin:10px 0 0;padding:0 2px 4px;border-bottom:2px solid var(--border);font-weight:700;font-size:13px;color:var(--navy-dk);display:flex;justify-content:space-between';
+      head.innerHTML = `<span>${escapeHtml(meta.label)}</span><span style="font-weight:500;color:var(--text-3);font-size:12px">${count} fiche${count > 1 ? 's' : ''}</span>`;
+      list.appendChild(head);
+    }
     const residential = isResidentialFiche(f);
     const isChecked = selectedSet.has(f.code);
     const exc = exceptions[f.code];
