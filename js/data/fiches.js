@@ -128,6 +128,21 @@ const FICHES = [
     render: renderBAT126
   },
   {
+    code:"BAT-SE-103", title:"Réglage des organes d'équilibrage (chauffage à eau chaude) tertiaire", sector:"ter", tags:["equilibrage"],
+    version:"vA19-1", dv:"10 ans",
+    render: renderBATSE103
+  },
+  {
+    code:"BAT-SE-105", title:"Abaissement de la température de retour vers un réseau de chaleur", sector:"ter", tags:["reseau chaleur"],
+    version:"vA32-1", dv:"12 ans",
+    render: renderBATSE105
+  },
+  {
+    code:"BAT-TH-157", title:"Chaudière biomasse collective tertiaire", sector:"ter", tags:["biomasse"],
+    version:"vA50-2", dv:"22 ans",
+    render: renderBAT157
+  },
+  {
     code:"IND-UT-103", title:"Récupération de chaleur sur compresseur d'air", sector:"indus", tags:["recuperation-chaleur"],
     version:"vA17.2", dv:"13 ans",
     render: renderINDUT103
@@ -211,5 +226,10 @@ const FICHES = [
     code:"RES-EC-104", title:"Rénovation d'éclairage extérieur (LED)", sector:"reseaux", tags:["eclairage"],
     version:"vA77-3", dv:"30 ans",
     render: renderRESEC104
+  },
+  {
+    code:"RES-CH-105", title:"Passage d'un réseau de chaleur en basse température", sector:"reseaux", tags:["reseau chaleur"],
+    version:"vA36-3", dv:"30 ans",
+    render: renderRESCH105
   },
 ];
