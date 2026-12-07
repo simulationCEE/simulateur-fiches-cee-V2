@@ -58,7 +58,9 @@ function captureSnapshot(){
 // ═══════════════════════════════════════════════════════════════════════
 const NON_CUMUL = {
   'BAR-TH-168': ['BAR-TH-171'],
-  'BAR-TH-171': ['BAR-TH-168'],
+  'BAR-TH-171': ['BAR-TH-168','BAR-TH-148'],
+  'BAR-TH-172': ['BAR-TH-148'],
+  'BAR-TH-148': ['BAR-TH-171','BAR-TH-172'],
   'BAR-TH-177': ['BAR-TH-171','BAR-TH-179','BAT-TH-163','BAR-TH-168','BAR-EN-101','BAR-EN-102','BAR-EN-103'],
 };
 let dossierSelections = {}; // session uniquement — id snapshot -> index de la ligne comptée dans le total
