@@ -21,6 +21,12 @@ const REGULATORY_WINDOWS = {
   'BAR-EN-103': HH_INFO_WINDOW,
   'BAR-SE-104': HH_INFO_WINDOW,
   'BAR-TH-155': HH_INFO_WINDOW,
+  'BAR-TH-148': {
+    type: 'validite',
+    label: 'Version vA78.4 (opérations engagées avant le 01/01/2031)',
+    start: '2026-01-01', end: '2030-12-31',
+    source: 'BAR-TH-148 vA78.4 à compter du 01/01/2026'
+  },
   'BAR-TH-125': {
     type: 'validite',
     label: 'Version vA54-5 (opérations engagées avant le 01/07/2028)',
