@@ -68,7 +68,7 @@ const FICHES = [
     render: renderTH155
   },
   {
-    code:"BAR-TH-148", title:"Chauffe-eau thermodynamique individuel", sector:"res", tags:["chauffe-eau"],
+    code:"BAR-TH-148", title:"Chauffe-eau thermodynamique individuel", sector:"res", tags:["chauffe-eau thermodynamique"],
     version:"vA78.4", dv:"17 ans",
     render: renderTH148
   },
