@@ -13,7 +13,7 @@ const SECTOR_META = {
   agri:{label:'Agriculture',cls:'agri'}, reseaux:{label:'Réseaux',cls:'reseaux'}, transport:{label:'Transport',cls:'transport'}, mixte:{label:'Mixte',cls:'mixte'}
 };
 
-function tagLabel(t){ return {pac:'PAC',isol:'Isolation',solaire:'Solaire',renov:'Rénovation',biomasse:'Biomasse','chauffage-bois':'Chauffage au bois','recuperation-chaleur':'Récupération de chaleur','chaudiere-industrielle':'Chaudière industrielle',froid:'Froid',destratification:'Déstratification','pac-agriculture':'PAC agriculture','pac-rehausse':'PAC de rehausse industrielle',geothermie:'Système géothermique','ecran thermique simple':'Simple écran thermique','double ecran thermique':'Double écran thermique','ecran thermique lateral':'Écran thermique latéral','isolation parois serre':'Isolation des parois de serre','couverture serre':'Couverture performante de serre','double paroi gonflable':'Double paroi gonflable','double tube de chauffage':'Double tube de chauffage','point singulier':'Isolation de points singuliers','equilibrage':'Équilibrage',gtb:'GTB',reflectif:'Revêtement réflectif',ventilation:'Ventilation',eclairage:'Éclairage','reseau chaleur':'Réseau de chaleur','chauffe-eau':'Chauffe-eau thermodynamique'}[t] || t; }
+function tagLabel(t){ return {pac:'PAC',isol:'Isolation',solaire:'Solaire',renov:'Rénovation',biomasse:'Biomasse','chauffage-bois':'Chauffage au bois','recuperation-chaleur':'Récupération de chaleur','chaudiere-industrielle':'Chaudière industrielle',froid:'Froid',destratification:'Déstratification','pac-agriculture':'PAC agriculture','pac-rehausse':'PAC de rehausse industrielle',geothermie:'Système géothermique','ecran thermique simple':'Simple écran thermique','double ecran thermique':'Double écran thermique','ecran thermique lateral':'Écran thermique latéral','isolation parois serre':'Isolation des parois de serre','couverture serre':'Couverture performante de serre','double paroi gonflable':'Double paroi gonflable','double tube de chauffage':'Double tube de chauffage','point singulier':'Isolation de points singuliers','equilibrage':'Équilibrage',gtb:'GTB',reflectif:'Revêtement réflectif',ventilation:'Ventilation',eclairage:'Éclairage','reseau chaleur':'Réseau de chaleur','chauffe-eau thermodynamique':'Chauffe-eau thermodynamique'}[t] || t; }
 function ficheCategory(f){ return Array.isArray(f.sector) ? 'mixte' : (SECTOR_META[f.sector] ? f.sector : 'res'); }
 function ficheCategoryMeta(f){ return SECTOR_META[ficheCategory(f)] || SECTOR_META.res; }
 
@@ -40,6 +40,7 @@ function illustrationAlternatives(f){
 }
 // Fiches résidentielles avec une illustration propre : tag → [nom du fichier, autres orthographes essayées]
 const NAMED_IMAGES = {
+  'chauffe-eau thermodynamique': ['chauffe-eau thermodynamique', ['Chauffe-eau thermodynamique', 'chauffe eau thermodynamique', 'Chauffe eau thermodynamique']],
   'point singulier': ['Isolation point singulier', ['isolation point singulier', 'Isolation points singuliers', 'isolation points singuliers']],
   'equilibrage': ['Vanne d’équilibrage', ["Vanne d'équilibrage", 'vanne d’équilibrage', "vanne d'équilibrage", 'Vanne d’equilibrage', "Vanne d'equilibrage", 'Vanne dequilibrage']],
 };
