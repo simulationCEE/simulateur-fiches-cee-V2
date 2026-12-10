@@ -82,6 +82,7 @@ function renderTH129(body){
     document.getElementById('results').innerHTML = `
       <div class="result-row"><span class="result-label">kWh cumac</span><span class="result-val" style="font-size:14px">${kwh(kwhc)}</span></div>
       <div class="result-row ${hhRowClass(hh, false)}"><span class="result-label">${hhPrimeLabel(hh)}</span><span class="result-val">${eur(prime)}</span></div>
+      ${hhAltRow(hh, kwhc)}
     `;
 
     if(!adjWrap){
