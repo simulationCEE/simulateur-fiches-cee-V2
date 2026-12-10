@@ -20,29 +20,45 @@
 // ═══════════════════════════════════════════════════════════════════════
 const HH_DATE_NEW = '2026-11-16';
 const HH_D5 = 16880;   // plafond du décile 5 : revenu fiscal de référence par part (€) — précarité énergétique = déciles 1 à 5
-const HH_LABELS = { tresmodeste: 'Ménage très modeste', modeste: 'Ménage modeste', autre: 'Autre ménage' };
+const HH_LABELS = { tresmodeste: 'Ménage très modeste', modeste: 'Ménage modeste', intermediaire: 'Ménage aux revenus intermédiaires', autre: 'Autre ménage' };
 
-// ── ENGAGEMENT À PARTIR DU 01/01/2027 : projet d'arrêté « bonifications BAR-TH-171 et BAR-TH-172 » ──
-// (texte en consultation, NOR et date de signature non renseignés : À CONFIRMER à la publication au JO)
-// Article 3-6 III 1° de l'arrêté du 29/12/2014, réécrit : coefficient + montant forfaitaire (kWhc) ajouté, par catégorie de ménage.
-//   BAR-TH-171 : très modeste ×5 + 417 000 · modeste (précarité, hors très modeste) ×3 + 417 000
-//                · autres ménages ×5 (prix classique)
-// Choix EBS (20/11/2026) : revenus intermédiaires et autres ménages regroupés en « autres ménages » ×5, prix classique.
-// Le forfait de 400 000 kWhc prévu par le projet pour les ménages aux revenus intermédiaires n'est donc pas appliqué.
-// Ne s'applique pas si un dossier MaPrimeRénov' (PTE) a été déposé à l'Anah avant le 01/01/2027 (hors refus) — article 3 du projet.
-const HH_DATE_2027 = '2027-01-01';
-const HH_2027 = {
+// ── ENGAGEMENT À PARTIR DU 11/12/2026 : arrêté du 8 décembre 2026 (JO du 10/12/2026, NOR ECOR2633054A) ──
+// Article 3-6 III 1° de l'arrêté du 29/12/2014, réécrit : coefficient + montant forfaitaire (kWhc), par catégorie de ménage,
+// avec un plafond du volume total pour les très modestes et les modestes.
+//   BAR-TH-171 : très modeste ×5 + 358 000 (plafond 800 000) · modeste ×3 + 358 000 (plafond 800 000)
+//                · revenus intermédiaires ×5 + 690 000 · autres ménages ×5
+//   BAR-TH-172 : très modeste ×5 + 787 000 (plafond 1 215 000) · modeste ×3 + 644 000 (plafond 1 215 000)
+//                · revenus intermédiaires ×5 + 828 000 · autres ménages ×5
+// Revenus intermédiaires (II quater de l'article 3-1) : revenus < tableau C (= plafonds « violet » Anah) ; prix classique.
+// Exclu : opération ayant fait l'objet d'un dossier MaPrimeRénov' (PTE) déposé avant le 01/01/2027, hors refus (article 4 I).
+// Dérogation (article 4 II, personne physique ou syndicat de copropriétaires) : opérations engagées dans les 14 jours précédents
+// (à partir du 27/11/2026) si la contractualisation CEE intervient à partir du 11/12/2026 et si l'opération figure sur la liste
+// transmise à la DGEC au plus tard le 31/12/2026.
+const HH_DATE_1112 = '2026-12-11';
+const HH_DATE_DEROG = '2026-11-27';
+const HH_1112 = {
   'BAR-TH-171': {
-    coef:    { tresmodeste: 5, modeste: 3, autre: 5 },
-    forfait: { tresmodeste: 417000, modeste: 417000, autre: 0 },
+    coef:    { tresmodeste: 5, modeste: 3, intermediaire: 5, autre: 5 },
+    forfait: { tresmodeste: 358000, modeste: 358000, intermediaire: 690000, autre: 0 },
+    plafond: { tresmodeste: 800000, modeste: 800000, intermediaire: 0, autre: 0 },   // 0 = pas de plafond
+  },
+  'BAR-TH-172': {
+    coef:    { tresmodeste: 5, modeste: 3, intermediaire: 5, autre: 5 },
+    forfait: { tresmodeste: 787000, modeste: 644000, intermediaire: 828000, autre: 0 },
+    plafond: { tresmodeste: 1215000, modeste: 1215000, intermediaire: 0, autre: 0 },
   },
 };
-function hhIs2027(date){ return (date || hhDate()) >= HH_DATE_2027; }
-// Le régime 2027 s'applique-t-il à cette fiche ? (date ≥ 01/01/2027 et pas de dossier MaPrimeRénov' déposé avant)
-function hhRegime2027(code, date){
-  if(!HH_2027[code] || !hhIs2027(date)) return false;
+function hhIs1112(date){ return (date || hhDate()) >= HH_DATE_1112; }
+// Engagement dans la fenêtre de la dérogation de 14 jours (27/11 au 10/12/2026)
+function hhInDerog(date){ const d = date || hhDate(); return d >= HH_DATE_DEROG && d < HH_DATE_1112; }
+// Le barème du 11/12/2026 s'applique-t-il à cette fiche ?
+function hhRegime1112(code, date){
+  if(!HH_1112[code]) return false;
   const mpr = document.getElementById('f-mpr');
-  return !(mpr && mpr.value === 'oui');
+  if(mpr && mpr.value === 'oui') return false;
+  if(hhIs1112(date)) return true;
+  const derog = document.getElementById('f-derog');
+  return hhInDerog(date) && !!derog && derog.value === 'oui';
 }
 
 // Coefficients Coup de Pouce par fiche : { avant le 16/11/2026, à partir du 16/11/2026 }
@@ -76,14 +92,16 @@ function hhCtxFor(code, profil, pc, pp){
   const regime = hhIsNew(date) ? 'new' : 'old';
   const kind = hhKind(profil, date);
   const coefs = HH_COEF[code];
-  const y27 = hhRegime2027(code, date);
+  const r1112 = hhRegime1112(code, date);
   const c = coefs ? (coefs[regime][profil] != null ? coefs[regime][profil] : coefs[regime].autre) : 1;
+  const b = r1112 ? HH_1112[code] : null;
   return {
-    date, regime, profil, kind, y27,
+    date, regime, profil, kind, r1112,
     price: kind === 'prec' ? pp : pc,
     priceLabel: kind === 'prec' ? 'prix précarité' : 'prix classique',
-    coef: y27 ? HH_2027[code].coef[profil] : c,
-    forfait: y27 ? HH_2027[code].forfait[profil] : 0,   // kWhc ajoutés après application du coefficient
+    coef: b ? b.coef[profil] : c,
+    forfait: b ? b.forfait[profil] : 0,   // kWhc ajoutés après application du coefficient
+    plafond: b ? b.plafond[profil] : 0,   // volume total maximal (kWhc), 0 = pas de plafond
   };
 }
 // Contexte du profil sélectionné dans le champ « Profil du ménage »
@@ -101,9 +119,11 @@ function hhRowClass(hh, bonifie){ return bonifie ? 'cdp' : (hh.kind === 'prec' ?
 const HH_OPTION_LABELS = {
   new: { tresmodeste: 'Très modeste — précarité énergétique (prix précarité)',
          modeste:     'Modeste — précarité énergétique (prix précarité)',
+         intermediaire: 'Revenus intermédiaires — hors précarité (prix classique)',
          autre:       'Autre ménage — hors précarité (prix classique)' },
   old: { tresmodeste: 'Très modeste — précarité (prix précarité)',
          modeste:     'Modeste — hors précarité avant le 16/11/2026 (prix classique)',
+         intermediaire: 'Revenus intermédiaires (prix classique)',
          autre:       'Autre ménage (prix classique)' },
 };
 // Met à jour les libellés selon la date d'engagement (la valeur choisie est conservée)
@@ -116,11 +136,13 @@ function hhRefreshOptions(){
 }
 
 // Champ « Profil du ménage »
-function hhFieldHtml(id){
+function hhFieldHtml(id, opts){
   const l = HH_OPTION_LABELS.new;
-  return `<div class="field"><label>Profil du ménage <span class="hint">repère Anah : bleu = très modeste · jaune = modeste · violet, rose = autre</span></label>
+  const inter = opts && opts.intermediaire;   // BAR-TH-171/172 : catégorie « revenus intermédiaires » (forfait dès le 11/12/2026)
+  return `<div class="field"><label>Profil du ménage <span class="hint">${inter ? 'repère Anah : bleu = très modeste · jaune = modeste · violet = revenus intermédiaires · rose = autre' : 'repère Anah : bleu = très modeste · jaune = modeste · violet, rose = autre'}</span></label>
       <select id="${id || 'f-menage'}">
         <option value="autre">${l.autre}</option>
+        ${inter ? `<option value="intermediaire">${l.intermediaire}</option>` : ''}
         <option value="modeste">${l.modeste}</option>
         <option value="tresmodeste">${l.tresmodeste}</option>
       </select>
@@ -130,9 +152,11 @@ function hhFieldHtml(id){
 // Bandeau récapitulatif des règles applicables à la date d'engagement
 function hhNoteHtml(id){ return `<div class="hh-note" id="${id || 'hhNote'}"></div>`; }
 function hhNoteText(code){
-  if(hhRegime2027(code)){
-    const f = HH_2027[code], n = x => x.toLocaleString('fr-FR');
-    return `<b>Engagement à partir du 01/01/2027 (projet d'arrêté, non publié à ce jour : à confirmer) :</b> Coup de Pouce = coefficient <b>+ forfait</b> · très modeste ×${f.coef.tresmodeste} + ${n(f.forfait.tresmodeste)} kWhc · modeste ×${f.coef.modeste} + ${n(f.forfait.modeste)} kWhc · autres ménages ×${f.coef.autre}. <b>Prix précarité</b> : très modestes et modestes · <b>prix classique</b> : autres ménages.`;
+  if(hhRegime1112(code)){
+    const f = HH_1112[code], n = x => x.toLocaleString('fr-FR');
+    const pl = k => f.plafond[k] ? ` (plafond ${n(f.plafond[k])} kWhc)` : '';
+    const der = hhIs1112() ? '' : ' — dérogation des 14 jours';
+    return `<b>Engagement à partir du 11/12/2026 (arrêté du 8 décembre 2026${der}) :</b> Coup de Pouce = coefficient <b>+ forfait</b> · très modeste ×${f.coef.tresmodeste} + ${n(f.forfait.tresmodeste)} kWhc${pl('tresmodeste')} · modeste ×${f.coef.modeste} + ${n(f.forfait.modeste)} kWhc${pl('modeste')} · revenus intermédiaires ×${f.coef.intermediaire} + ${n(f.forfait.intermediaire)} kWhc · autres ménages ×${f.coef.autre}. <b>Prix précarité</b> : très modestes et modestes · <b>prix classique</b> : revenus intermédiaires et autres ménages.`;
   }
   const isNew = hhIsNew();
   const coefs = HH_COEF[code];
