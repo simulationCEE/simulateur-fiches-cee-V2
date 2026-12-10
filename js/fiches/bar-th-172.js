@@ -1,6 +1,7 @@
 // ═══════════════════════════════════════════════════════════════════════
 // RENDER: BAR-TH-172 (PAC eau/eau ou eau glycolée/eau, individuelle)
-// Source : vA78.4 (01-01-2026), barème repris à l'identique par vA82-5 (01-09-2026)
+// Source : vA91.6 (arrêté du 8 décembre 2026, JO du 10/12/2026) — barème inchangé depuis vA78.4
+// Bonification à partir du 11/12/2026 : coefficient + forfait par catégorie de ménage, plafond 1 215 000 kWhc (HH_1112, household.js)
 // ═══════════════════════════════════════════════════════════════════════
 const REF172 = {
   '111-170': 101400,
@@ -31,8 +32,16 @@ function renderTH172(body){
       <div class="field"></div>
     </div>
     <div class="field-row">
-      ${hhFieldHtml()}
+      ${hhFieldHtml(undefined, {intermediaire:true})}
       ${hhResPrincField()}
+    </div>
+    <div class="field-row" id="f-mpr-row" style="display:none">
+      <div class="field"><label>Dossier MaPrimeRénov' (PTE) déposé à l'Anah avant le 01/01/2027 <span class="hint">hors demandes refusées · si oui, le barème du 11/12/2026 ne s'applique pas</span></label>
+        <select id="f-mpr"><option value="non">Non</option><option value="oui">Oui</option></select>
+      </div>
+      <div class="field" id="f-derog-wrap" style="display:none"><label>Dérogation des 14 jours <span class="hint">particulier ou copropriété · contractualisation CEE à partir du 11/12/2026 · opération inscrite sur la liste envoyée à la DGEC au plus tard le 31/12/2026</span></label>
+        <select id="f-derog"><option value="non">Non</option><option value="oui">Oui</option></select>
+      </div>
     </div>
     ${hhNoteHtml()}
     <div class="field-row">
@@ -41,7 +50,7 @@ function renderTH172(body){
     </div>
     <div class="field-row">
       <div class="field">
-        <label>Coup de Pouce <span class="hint">(remplacement chaudière fossile ; ×5 / ×3 selon le ménage)</span></label>
+        <label>Coup de Pouce <span class="hint">(remplacement chaudière fossile ; coefficient, et forfait dès le 11/12/2026, selon le ménage)</span></label>
         <select id="f-cdp"><option value="oui">Oui</option><option value="non">Non</option></select>
       </div>
       <div class="field">
@@ -52,7 +61,7 @@ function renderTH172(body){
     <div class="warn-box" id="warnAgree172"></div>
     <div class="divider"></div>
     <div class="results" id="results"></div>
-    <div class="source-note">Source : BAR-TH-172 vA82-5 à compter du 01-09-2026 (barème inchangé depuis vA78.4) · Non cumulable avec BAR-TH-101/124/143/148/168 · CdP conditionné à l'agrément PAC (décret n°2026-413, arrêté du 02/07/2026) depuis le 01/09/2026</div>
+    <div class="source-note">Source : BAR-TH-172 vA91.6 (arrêté du 8 décembre 2026, JO du 10/12/2026 ; barème inchangé) · Bonification à partir du 11/12/2026 : coefficient + forfait par catégorie de ménage, plafond 1 215 000 kWhc (très modestes et modestes) · Non cumulable avec BAR-TH-101/124/143/148/168 · CdP conditionné à l'agrément PAC (décret n°2026-413, arrêté du 02/07/2026) depuis le 01/09/2026</div>
   `);
   const baremeWrap = bareme(body, buildBareme172);
 
@@ -68,15 +77,21 @@ function renderTH172(body){
     const hh = hhCtx('BAR-TH-172', pc, pp);
     const respr = document.getElementById('f-respr').value==='oui';
     const rpOk = hh.regime==='old' || respr;   // résidence principale exigée pour un engagement à partir du 16/11/2026 (art. 3-6 III 1°)
-    const mult = (cdp && agree && rpOk) ? hh.coef : 1;
-    const kwhcBonifie = kwhc*mult;
-    return {kwh: kwhcBonifie, kwhBrut: kwhc, prime: kwhcBonifie/1000*hh.price, hh, cdp, agree, rpOk, mult, forfait};
+    const bonif = cdp && agree && rpOk;
+    const mult = bonif ? hh.coef : 1;
+    const fKwh = bonif ? hh.forfait : 0;        // forfait (kWhc) ajouté après le coefficient, à partir du 11/12/2026
+    const brutBonifie = kwhc*mult + fKwh;
+    const plafonne = bonif && hh.plafond > 0 && brutBonifie > hh.plafond;
+    const kwhcBonifie = plafonne ? hh.plafond : brutBonifie;
+    return {kwh: kwhcBonifie, kwhBrut: kwhc, prime: kwhcBonifie/1000*hh.price, hh, cdp, agree, rpOk, mult, forfait, fKwh, bonif, plafonne};
   }
   let adjWrap;
   let revWrap;
   function calc(){
     const surf=parseFloat(document.getElementById('f-surf').value)||0;
-    const {kwh:kwhc, kwhBrut, prime, hh, cdp, agree, rpOk, mult} = calcCore172(surf);
+    const {kwh:kwhc, kwhBrut, prime, hh, cdp, agree, rpOk, mult, fKwh, bonif, plafonne} = calcCore172(surf);
+    document.getElementById('f-mpr-row').style.display = (hhIs1112() || hhInDerog()) ? '' : 'none';
+    document.getElementById('f-derog-wrap').style.display = hhInDerog() ? '' : 'none';
     hhUpdateNote('BAR-TH-172');
 
     const warn = document.getElementById('warnAgree172');
@@ -91,8 +106,8 @@ function renderTH172(body){
     }
 
     document.getElementById('results').innerHTML = `
-      <div class="result-row"><span class="result-label">kWh cumac ${mult>1?`(bonifié ×${mult}, brut ${kwh(kwhBrut)})`:''}</span><span class="result-val" style="font-size:14px">${kwh(kwhc)}</span></div>
-      <div class="result-row ${hhRowClass(hh, mult>1)}"><span class="result-label">${hhPrimeLabel(hh)}</span><span class="result-val">${eur(prime)}</span></div>
+      <div class="result-row"><span class="result-label">kWh cumac ${bonif?`(bonifié ×${mult}${fKwh?` + forfait ${kwh(fKwh)}`:''}${plafonne?`, plafonné à ${kwh(hh.plafond)}`:''}, brut ${kwh(kwhBrut)})`:''}</span><span class="result-val" style="font-size:14px">${kwh(kwhc)}</span></div>
+      <div class="result-row ${hhRowClass(hh, bonif)}"><span class="result-label">${hhPrimeLabel(hh)}</span><span class="result-val">${eur(prime)}</span></div>
     `;
 
     if(!adjWrap){
@@ -135,7 +150,7 @@ function buildBareme172(wrap){
   let html = `<table class="bareme"><thead><tr>
     <th>Etas</th><th>Zone</th><th>Surface</th>
     <th>kWh cumac</th>
-    <th>Prime sans bonification</th><th>Prime avec Coup de Pouce ×${hh.coef}</th>
+    <th>Prime sans bonification</th><th>Prime avec Coup de Pouce ×${hh.coef}${hh.forfait?` + ${num(hh.forfait)} kWhc`:''}${hh.plafond?` (plafond ${num(hh.plafond)})`:''}</th>
   </tr></thead><tbody>`;
   const bandLabels = {'111-170':'111% ≤ Etas < 170%','170+':'170% ≤ Etas'};
   const surfRows = [['S < 70 m²',0.5], ['70 ≤ S < 90 m²',0.7], ['S ≥ 90 m²',1]];
@@ -151,7 +166,7 @@ function buildBareme172(wrap){
         html += `<td>${label}</td>`;
         html += `<td>${num(kwhc)}</td>`;
         html += `<td class="${hh.kind==='prec'?'num-p':'num-c'}">${eur(kwhc/1000*hh.price)}</td>`;
-        html += `<td class="num-cdp">${eur(kwhc*hh.coef/1000*hh.price)}</td>`;
+        html += `<td class="num-cdp">${eur((hh.plafond>0?Math.min(kwhc*hh.coef+hh.forfait, hh.plafond):kwhc*hh.coef+hh.forfait)/1000*hh.price)}</td>`;
         html += `</tr>`;
       });
     });
