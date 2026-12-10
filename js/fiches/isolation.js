@@ -40,6 +40,7 @@ function renderEN(body, forfaits, hasPrec, code){
     document.getElementById('results').innerHTML = `
       <div class="result-row"><span class="result-label">Forfait / kWh cumac</span><span class="result-val" style="font-size:14px">${forfait} kWhc/m² · ${kwh(kwhc)}</span></div>
       <div class="result-row ${hhRowClass(hh, false)}"><span class="result-label">${hhPrimeLabel(hh)}</span><span class="result-val">${eur(prime)}</span></div>
+      ${hhAltRow(hh, kwhc)}
     `;
 
     {const resEl=document.getElementById('results'); resEl.dataset.perM2C = surf>0 ? prime/surf : ''; resEl.dataset.perM2Label = hhPrimeLabel(hh, 'Prime') + ' / m²';}
