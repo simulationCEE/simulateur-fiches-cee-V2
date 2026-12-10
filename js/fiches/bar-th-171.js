@@ -1,14 +1,23 @@
 // ═══════════════════════════════════════════════════════════════════════
 // RENDER: BAR-TH-171 (PAC individuelle)
 // ═══════════════════════════════════════════════════════════════════════
-const REF171 = {
-  H1:{maison:{'<70':[54500,65500],'70-90':[76400,91700],'>=90':[109100,131000]},
-      appt:{'<35':[29200,35300],'35-60':[40900,49500],'>=60':[58400,70700]}},
-  H2:{maison:{'<70':[45400,54600],'70-90':[63600,76400],'>=90':[90800,109100]},
-      appt:{'<35':[24300,29400],'35-60':[34100,41200],'>=60':[48600,58900]}},
-  H3:{maison:{'<70':[31800,38200],'70-90':[44500,53500],'>=90':[63600,76400]},
-      appt:{'<35':[17000,20600],'35-60':[23900,28900],'>=60':[34000,41200]}},
-};
+// Barème BAR-TH-171 vA91.6 (arrêté du 8 décembre 2026) :
+// montant (type de logement, Etas) × facteur surface × facteur zone (H1 1,2 · H2 1 · H3 0,7)
+// Etas1 : 111 % ≤ Etas < 140 % · Etas2 : Etas ≥ 140 %
+const MONTANT171 = { maison: [90900, 109200], appt: [48700, 58900] };
+const SURF171 = { maison: { '<70': 0.5, '70-90': 0.7, '>=90': 1 }, appt: { '<35': 0.5, '35-60': 0.7, '>=60': 1 } };
+const ZONE171 = { H1: 1.2, H2: 1, H3: 0.7 };
+// REF171[zone][type][tranche] = [Etas1, Etas2] en kWh cumac (calculé à partir de la formule de la fiche)
+const REF171 = {};
+['H1','H2','H3'].forEach(z => {
+  REF171[z] = {};
+  Object.keys(SURF171).forEach(t => {
+    REF171[z][t] = {};
+    Object.entries(SURF171[t]).forEach(([b, f]) => {
+      REF171[z][t][b] = MONTANT171[t].map(m => Math.round(m * f * ZONE171[z]));
+    });
+  });
+});
 
 function renderTH171(body){
   body.insertAdjacentHTML('beforeend', `
@@ -28,12 +37,15 @@ function renderTH171(body){
       <div class="field"><label>Etas de la PAC (%)</label><input type="number" id="f-etas" value="140"></div>
     </div>
     <div class="field-row">
-      ${hhFieldHtml()}
+      ${hhFieldHtml(undefined, {intermediaire:true})}
       ${hhResPrincField()}
     </div>
     <div class="field-row" id="f-mpr-row" style="display:none">
-      <div class="field"><label>Dossier MaPrimeRénov' (PTE) déposé à l'Anah avant le 01/01/2027 <span class="hint">hors demandes refusées · si oui, les forfaits 2027 ne s'appliquent pas</span></label>
+      <div class="field"><label>Dossier MaPrimeRénov' (PTE) déposé à l'Anah avant le 01/01/2027 <span class="hint">hors demandes refusées · si oui, le barème du 11/12/2026 ne s'applique pas</span></label>
         <select id="f-mpr"><option value="non">Non</option><option value="oui">Oui</option></select>
+      </div>
+      <div class="field" id="f-derog-wrap" style="display:none"><label>Dérogation des 14 jours <span class="hint">particulier ou copropriété · contractualisation CEE à partir du 11/12/2026 · opération inscrite sur la liste envoyée à la DGEC au plus tard le 31/12/2026</span></label>
+        <select id="f-derog"><option value="non">Non</option><option value="oui">Oui</option></select>
       </div>
     </div>
     ${hhNoteHtml()}
@@ -43,7 +55,7 @@ function renderTH171(body){
     </div>
     <div class="field-row">
       <div class="field">
-        <label>Coup de Pouce <span class="hint">(remplacement chaudière fossile ; ×5 / ×3 selon le ménage)</span></label>
+        <label>Coup de Pouce <span class="hint">(remplacement chaudière fossile ; coefficient, et forfait dès le 11/12/2026, selon le ménage)</span></label>
         <select id="f-cdp"><option value="oui">Oui</option><option value="non">Non</option></select>
       </div>
       <div class="field">
@@ -54,7 +66,7 @@ function renderTH171(body){
     <div class="warn-box" id="warnAgree171"></div>
     <div class="divider"></div>
     <div class="results" id="results"></div>
-    <div class="source-note">Source : BAR-TH-171 vA82-5 à compter du 01-09-2026 (barème inchangé depuis vA78.4) · Bonification dès le 01/01/2027 : projet d'arrêté (coefficient + forfait par catégorie de ménage), non publié à ce jour · Cumul CEE + MaPrimeRénov' plafonné à 12 000 € · CdP conditionné à l'agrément PAC (décret n°2026-413, arrêté du 02/07/2026) depuis le 01/09/2026</div>
+    <div class="source-note">Source : BAR-TH-171 vA91.6 (arrêté du 8 décembre 2026, JO du 10/12/2026) · Montant = montant × facteur surface × facteur zone · Bonification à partir du 11/12/2026 : coefficient + forfait par catégorie de ménage, plafond 800 000 kWhc (très modestes et modestes) · Cumul CEE + MaPrimeRénov' plafonné à 12 000 € · CdP conditionné à l'agrément PAC (décret n°2026-413, arrêté du 02/07/2026) depuis le 01/09/2026</div>
   `);
   const baremeWrap = bareme(body, buildBareme171);
   const compareWrap = compare171(body);
@@ -79,16 +91,20 @@ function renderTH171(body){
     const rpOk = hh.regime==='old' || respr;   // résidence principale exigée pour un engagement à partir du 16/11/2026 (art. 3-6 III 1°)
     const bonif = cdp && agree && rpOk;
     const mult = bonif ? hh.coef : 1;
-    const forfait = bonif ? hh.forfait : 0;      // forfait 2027 (kWhc), ajouté après le coefficient
-    const kwhcBonifie = kwhc*mult + forfait;
-    return {kwh: kwhcBonifie, kwhBrut: kwhc, prime: kwhcBonifie/1000*hh.price, hh, cdp, agree, rpOk, mult, forfait, bonif};
+    const forfait = bonif ? hh.forfait : 0;      // forfait (kWhc) ajouté après le coefficient, à partir du 11/12/2026
+    const brutBonifie = kwhc*mult + forfait;
+    const plafonne = bonif && hh.plafond > 0 && brutBonifie > hh.plafond;
+    const kwhcBonifie = plafonne ? hh.plafond : brutBonifie;
+    return {kwh: kwhcBonifie, kwhBrut: kwhc, prime: kwhcBonifie/1000*hh.price, hh, cdp, agree, rpOk, mult, forfait, bonif, plafonne};
   }
   let adjWrap;
   let revWrap;
   function calc(){
     const surf=parseFloat(document.getElementById('f-surf').value)||0;
-    const {kwh:kwhc, kwhBrut, prime, hh, cdp, agree, rpOk, mult, forfait, bonif} = calcCore171(surf);
-    document.getElementById('f-mpr-row').style.display = hhIs2027() ? '' : 'none';
+    const {kwh:kwhc, kwhBrut, prime, hh, cdp, agree, rpOk, mult, forfait, bonif, plafonne} = calcCore171(surf);
+    const showMpr = hhIs1112() || hhInDerog();
+    document.getElementById('f-mpr-row').style.display = showMpr ? '' : 'none';
+    document.getElementById('f-derog-wrap').style.display = hhInDerog() ? '' : 'none';
     hhUpdateNote('BAR-TH-171');
     const warn = document.getElementById('warnAgree171');
     if(cdp && agree && !rpOk){
@@ -101,7 +117,7 @@ function renderTH171(body){
       warn.classList.remove('show');
     }
     document.getElementById('results').innerHTML = `
-      <div class="result-row"><span class="result-label">kWh cumac ${bonif?`(bonifié ×${mult}${forfait?` + forfait ${kwh(forfait)}`:''}, brut ${kwh(kwhBrut)})`:''}</span><span class="result-val" style="font-size:14px">${kwh(kwhc)}</span></div>
+      <div class="result-row"><span class="result-label">kWh cumac ${bonif?`(bonifié ×${mult}${forfait?` + forfait ${kwh(forfait)}`:''}${plafonne?`, plafonné à ${kwh(hh.plafond)}`:''}, brut ${kwh(kwhBrut)})`:''}</span><span class="result-val" style="font-size:14px">${kwh(kwhc)}</span></div>
       <div class="result-row ${hhRowClass(hh, bonif)}"><span class="result-label">${hhPrimeLabel(hh)}</span><span class="result-val">${eur(prime)}</span></div>
     `;
 
@@ -154,7 +170,7 @@ function buildBareme171(wrap){
     <th>Zone</th><th>Type</th><th>Surface</th>
     <th>kWh cumac<br>Etas1 / Etas2</th>
     <th>Prime sans bonification<br>Etas1 / Etas2</th>
-    <th>Prime avec Coup de Pouce ×${hh.coef}${hh.forfait?` + ${num(hh.forfait)} kWhc`:''}<br>Etas1 / Etas2</th>
+    <th>Prime avec Coup de Pouce ×${hh.coef}${hh.forfait?` + ${num(hh.forfait)} kWhc`:''}${hh.plafond?` (plafond ${num(hh.plafond)})`:''}<br>Etas1 / Etas2</th>
   </tr></thead><tbody>`;
   ['H1','H2','H3'].forEach(zone=>{
     rows.forEach(grp=>{
@@ -170,7 +186,7 @@ function buildBareme171(wrap){
         html += `<td>${label}</td>`;
         html += `<td>${num(e1)} / ${num(e2)}</td>`;
         html += `<td class="${hh.kind==='prec'?'num-p':'num-c'}">${eur(e1/1000*hh.price)} / ${eur(e2/1000*hh.price)}</td>`;
-        html += `<td class="num-cdp">${eur((e1*hh.coef+hh.forfait)/1000*hh.price)} / ${eur((e2*hh.coef+hh.forfait)/1000*hh.price)}</td>`;
+        html += `<td class="num-cdp">${eur(cap171(e1*hh.coef+hh.forfait, hh.plafond)/1000*hh.price)} / ${eur(cap171(e2*hh.coef+hh.forfait, hh.plafond)/1000*hh.price)}</td>`;
         html += `</tr>`;
       });
     });
@@ -180,16 +196,20 @@ function buildBareme171(wrap){
 }
 
 
+// Volume bonifié plafonné (0 = pas de plafond)
+function cap171(v, plafond){ return plafond > 0 ? Math.min(v, plafond) : v; }
+
 // ═════════════════════════════════════════════════════════════════════
-// COMPARATIF ACTUEL / PROJET 1er JANVIER 2027 — à retirer une fois l'arrêté publié et appliqué
-// Actuel : engagement du 16/11/2026 au 31/12/2026 (arrêté du 5 novembre 2026) ; projet : HH_2027 (household.js)
+// COMPARATIF ANCIEN / NOUVEAU BARÈME
+// Ancien : engagement du 16/11/2026 au 10/12/2026 (arrêté du 5 novembre 2026)
+// Nouveau : engagement à partir du 11/12/2026 (arrêté du 8 décembre 2026) — HH_1112 (household.js)
 // Hypothèse : conditions du Coup de Pouce remplies (remplacement chaudière fossile, PAC agréée, résidence principale)
 // ═════════════════════════════════════════════════════════════════════
 function compare171(container){
   container.insertAdjacentHTML('beforeend', `
     <button type="button" class="bareme-toggle" id="cmp171Btn">
       <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
-      <span id="cmp171Label">Voir le comparatif actuel / projet 1er janvier 2027</span>
+      <span id="cmp171Label">Voir le comparatif ancien / nouveau barème (11/12/2026)</span>
     </button>
     <div class="bareme-wrap" id="cmp171Wrap"></div>
   `);
@@ -199,7 +219,7 @@ function compare171(container){
   btn.addEventListener('click', ()=>{
     const isOpen = wrap.classList.toggle('open');
     btn.classList.toggle('expanded', isOpen);
-    label.textContent = isOpen ? 'Masquer le comparatif actuel / projet 1er janvier 2027' : 'Voir le comparatif actuel / projet 1er janvier 2027';
+    label.textContent = isOpen ? 'Masquer le comparatif ancien / nouveau barème (11/12/2026)' : 'Voir le comparatif ancien / nouveau barème (11/12/2026)';
     if(isOpen) buildCompare171(wrap);
   });
   wrap.refresh = () => { if(wrap.classList.contains('open')) buildCompare171(wrap); };
@@ -207,8 +227,9 @@ function compare171(container){
 }
 
 const CMP171_PROFILS = [
-  { p:'tresmodeste',   label:'Très modeste',  kind:'prec' },
-  { p:'modeste',       label:'Modeste',       kind:'prec' },
+  { p:'tresmodeste',   label:'Très modeste',   kind:'prec' },
+  { p:'modeste',       label:'Modeste',        kind:'prec' },
+  { p:'intermediaire', label:'Intermédiaire',  kind:'class' },
   { p:'autre',         label:'Autres ménages', kind:'class' },
 ];
 function buildCompare171(wrap){
@@ -218,11 +239,11 @@ function buildCompare171(wrap){
     wrap.innerHTML = `<div style="padding:12px;font-size:12px;color:var(--text-3)">Renseignez le prix classique et le prix précarité pour afficher le comparatif.</div>`;
     return;
   }
-  const actuel = HH_COEF['BAR-TH-171'].new;
-  const projet = HH_2027['BAR-TH-171'];
+  const ancien = HH_COEF['BAR-TH-171'].new;
+  const nouveau = HH_1112['BAR-TH-171'];
   const versions = [
-    { titre:'ACTUEL — engagement du 16/11/2026 au 31/12/2026', coef:p=>actuel[p], forfait:()=>0 },
-    { titre:'PROJET 1er JANVIER 2027 — arrêté non publié à ce jour', coef:p=>projet.coef[p], forfait:p=>projet.forfait[p] },
+    { titre:'ANCIEN BARÈME — engagement du 16/11/2026 au 10/12/2026', coef:p=>(ancien[p] ?? ancien.autre), forfait:()=>0, plafond:()=>0 },
+    { titre:'NOUVEAU BARÈME — engagement à partir du 11/12/2026 (arrêté du 8 décembre 2026)', coef:p=>nouveau.coef[p], forfait:p=>nouveau.forfait[p], plafond:p=>nouveau.plafond[p] },
   ];
   const rows = [
     {type:'maison', label:'Maison', bands:[['< 70 m²','<70'],['70–90 m²','70-90'],['≥ 90 m²','>=90']]},
@@ -231,10 +252,10 @@ function buildCompare171(wrap){
   const f = n => n.toLocaleString('fr-FR');
   const prime = (v, prof, ver) => {
     const price = prof.kind==='prec' ? pp : pc;
-    return eur((v*ver.coef(prof.p) + ver.forfait(prof.p))/1000*price);
+    return eur(cap171(v*ver.coef(prof.p) + ver.forfait(prof.p), ver.plafond(prof.p))/1000*price);
   };
   // Tableau resserré pour tenir dans la largeur du simulateur, sans défilement horizontal
-  let html = `<style>table.cmp171{font-size:10.5px;min-width:0}table.cmp171 th,table.cmp171 td{padding:6px 4px;white-space:nowrap}table.cmp171 th{white-space:normal}</style>`;
+  let html = `<style>table.cmp171{font-size:10.5px;min-width:0}table.cmp171 th,table.cmp171 td{padding:6px 3px;white-space:nowrap}table.cmp171 th{white-space:normal}</style>`;
   versions.forEach(ver=>{
     html += `<div style="font-weight:700;padding:12px 4px 6px;color:var(--navy-dk);font-size:12.5px">${ver.titre}</div><table class="bareme cmp171"><thead><tr>
       <th>Zone</th><th>Type</th><th>Surface</th><th>kWh cumac<br>Etas1 / Etas2</th><th>Sans bonif.</th>
@@ -257,6 +278,6 @@ function buildCompare171(wrap){
     });
     html += `</tbody></table>`;
   });
-  html += `<div class="source-note" style="padding:10px 12px">Prix : classique ${f(pc)} €/MWhc · précarité ${f(pp)} €/MWhc. Etas1 : 111 % ≤ Etas &lt; 140 % · Etas2 : Etas ≥ 140 %. Conditions du Coup de Pouce supposées remplies (remplacement d'une chaudière charbon, fioul ou gaz ; PAC agréée ; résidence principale). Prix précarité : très modestes et modestes · prix classique : autres ménages (revenus intermédiaires compris). Actuel : très modeste ×5, modeste ×3, autres ménages ×5 (arrêté du 5 novembre 2026). Projet 2027 : très modeste ×5 + 417 000 kWhc, modeste ×3 + 417 000 kWhc, autres ménages ×5 ; ne s'applique pas si un dossier MaPrimeRénov' a été déposé avant le 01/01/2027. Estimations indicatives : le projet d'arrêté peut encore évoluer.</div>`;
+  html += `<div class="source-note" style="padding:10px 12px">Prix : classique ${f(pc)} €/MWhc · précarité ${f(pp)} €/MWhc. Prix précarité : très modestes et modestes · prix classique : revenus intermédiaires et autres ménages. Etas1 : 111 % ≤ Etas &lt; 140 % · Etas2 : Etas ≥ 140 %. Conditions du Coup de Pouce supposées remplies (remplacement d'une chaudière charbon, fioul ou gaz ; PAC agréée ; résidence principale). Ancien barème : très modeste ×5, modeste ×3, intermédiaire et autres ménages ×5. Nouveau barème : très modeste ×5 + 358 000 kWhc, modeste ×3 + 358 000 kWhc (volume plafonné à 800 000 kWhc pour ces deux catégories), revenus intermédiaires ×5 + 690 000 kWhc, autres ménages ×5 ; ne s'applique pas si un dossier MaPrimeRénov' a été déposé avant le 01/01/2027 (hors refus).</div>`;
   wrap.innerHTML = html;
 }
