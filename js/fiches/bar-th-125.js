@@ -114,7 +114,8 @@ function renderTH125(body){
     const primeRow = col
       ? `<div class="result-row ${r.p.share>0?'hi prec':'hi'}"><span class="result-label">Prime — ${(r.p.share*100).toLocaleString('fr-FR',{maximumFractionDigits:1})} % des logements au prix précarité</span><span class="result-val">${eur(pr)}</span></div>
          <div class="result-row"><span class="result-label">Prime / logement</span><span class="result-val" style="font-size:14px">${q>0?eur(pr/q):'—'}</span></div>`
-      : `<div class="result-row ${hhRowClass(r.p.hh, false)}"><span class="result-label">${hhPrimeLabel(r.p.hh)}</span><span class="result-val">${eur(pr)}</span></div>`;
+      : `<div class="result-row ${hhRowClass(r.p.hh, false)}"><span class="result-label">${hhPrimeLabel(r.p.hh)}</span><span class="result-val">${eur(pr)}</span></div>
+         ${hhAltRow(r.p.hh, k)}`;
     document.getElementById('results').innerHTML = `
       <div class="result-row"><span class="result-label">${detail}</span><span class="result-val" style="font-size:14px">${kwh(r.kwh)}</span></div>
       <div class="result-row"><span class="result-label">kWh cumac total${ineligible?' (non éligible)':''}</span><span class="result-val" style="font-size:14px">${kwh(k)}</span></div>
