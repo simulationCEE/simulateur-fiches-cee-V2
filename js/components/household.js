@@ -115,6 +115,20 @@ function hhPrimeLabel(hh, texte){ return `${texte || 'Prime'} — ${HH_LABELS[hh
 // « hi » (sélectionnable dans le comparatif) ; « cdp » si bonifiée ; « prec » ajoute la teinte précarité
 function hhRowClass(hh, bonifie){ return bonifie ? 'cdp' : (hh.kind === 'prec' ? 'hi prec' : 'hi'); }
 
+// Ligne « Si classique » / « Si précarité » : montant de la prime avec l'autre prix CEE,
+// pour les fiches résidentielles sans bonification (deux montants possibles : classique ou précarité).
+// Ligne informative : son libellé ne commence pas par « Prime », elle n'entre donc ni dans la prime faciale
+// ni dans le total du dossier ; seule la prime du profil sélectionné compte.
+function hhAltRow(hh, kwhc){
+  const pc = parseFloat((document.getElementById('f-pc') || {}).value) || 0;
+  const pp = parseFloat((document.getElementById('f-pp') || {}).value) || 0;
+  const prec = hh.kind === 'prec';
+  const qui = hhIsNew(hh.date) ? 'ménage très modeste ou modeste' : 'ménage très modeste';
+  const label = prec ? 'Si classique — autre ménage (prix classique)' : `Si précarité — ${qui} (prix précarité)`;
+  const val = kwhc / 1000 * (prec ? pc : pp);
+  return `<div class="result-row hh-alt" style="background:transparent;border-style:dashed"><span class="result-label">${label}</span><span class="result-val" style="font-size:15px;color:var(--text-2)">${eur(val)}</span></div>`;
+}
+
 // Libellés du champ « Profil du ménage » : ils disent à quelle catégorie de prix correspond chaque choix
 const HH_OPTION_LABELS = {
   new: { tresmodeste: 'Très modeste — précarité énergétique (prix précarité)',
