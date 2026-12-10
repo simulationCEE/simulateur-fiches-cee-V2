@@ -4,12 +4,12 @@
 const FICHES = [
   {
     code:"BAR-TH-171", title:"Pompe à chaleur Air/Eau individuelle", sector:"res", tags:["pac"],
-    version:"vA82-5", dv:"17 ans",
+    version:"vA91.6", dv:"17 ans",
     render: renderTH171
   },
   {
     code:"BAR-TH-172", title:"Pompe à chaleur eau/eau individuelle", sector:"res", tags:["pac"],
-    version:"vA82-5", dv:"20 ans",
+    version:"vA91.6", dv:"20 ans",
     render: renderTH172
   },
   {
