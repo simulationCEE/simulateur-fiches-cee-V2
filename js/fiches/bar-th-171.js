@@ -69,7 +69,7 @@ function renderTH171(body){
     <div class="source-note">Source : BAR-TH-171 vA91.6 (arrêté du 8 décembre 2026, JO du 10/12/2026) · Montant = montant × facteur surface × facteur zone · Bonification à partir du 11/12/2026 : coefficient + forfait par catégorie de ménage, plafond 800 000 kWhc (très modestes et modestes) · Cumul CEE + MaPrimeRénov' plafonné à 12 000 € · CdP conditionné à l'agrément PAC (décret n°2026-413, arrêté du 02/07/2026) depuis le 01/09/2026</div>
   `);
   const baremeWrap = bareme(body, buildBareme171);
-  const compareWrap = compare171(body);
+  const ancienWrap = ancien171(body);
 
   function surfBand(type, surf){
     if(type==='maison') return surf<70?'<70':(surf<90?'70-90':'>=90');
@@ -142,142 +142,102 @@ function renderTH171(body){
     }
 
     baremeWrap.refresh();
-    compareWrap.refresh();
+    ancienWrap.refresh();
   }
   body.querySelectorAll('input,select').forEach(i=>i.addEventListener('input',calc));
   calc();
   hhWatch(body, calc);
 }
 
-function buildBareme171(wrap){
-  const pc=parseFloat(document.getElementById('f-pc').value)||0;
-  const pp=parseFloat(document.getElementById('f-pp').value)||0;
-  const hh = hhCtx('BAR-TH-171', pc, pp);
-  const curZone=document.getElementById('f-zone').value;
-  const curType=document.getElementById('f-type').value;
-  const curSurf=parseFloat(document.getElementById('f-surf').value)||0;
-  const curEtas=parseFloat(document.getElementById('f-etas').value)||0;
-  const curIdx = curEtas>=140?1:0;
-  const curBand = curType==='maison'
-    ? (curSurf<70?'<70':(curSurf<90?'70-90':'>=90'))
-    : (curSurf<35?'<35':(curSurf<60?'35-60':'>=60'));
-
-  const rows = [
-    {type:'maison', label:'Maison', bands:[['< 70 m²','<70'],['70–90 m²','70-90'],['≥ 90 m²','>=90']]},
-    {type:'appt', label:'Appartement', bands:[['< 35 m²','<35'],['35–60 m²','35-60'],['≥ 60 m²','>=60']]},
-  ];
-  let html = `<table class="bareme"><thead><tr>
-    <th>Zone</th><th>Type</th><th>Surface</th>
-    <th>kWh cumac<br>Etas1 / Etas2</th>
-    <th>Prime sans bonification<br>Etas1 / Etas2</th>
-    <th>Prime avec Coup de Pouce ×${hh.coef}${hh.forfait?` + ${num(hh.forfait)} kWhc`:''}${hh.plafond?` (plafond ${num(hh.plafond)})`:''}<br>Etas1 / Etas2</th>
-  </tr></thead><tbody>`;
-  ['H1','H2','H3'].forEach(zone=>{
-    rows.forEach(grp=>{
-      grp.bands.forEach(([label,bandKey],i)=>{
-        const [e1,e2] = REF171[zone][grp.type][bandKey];
-        const isCur = zone===curZone && grp.type===curType && bandKey===curBand;
-        const isGrpEnd = i===grp.bands.length-1;
-        html += `<tr class="${isCur?'hl':''} ${isGrpEnd?'grp-end':''}">`;
-        if(grp.type==='maison' && i===0){
-          html += `<td class="zone-cell z-${zone.toLowerCase()}" rowspan="6">${zone}</td>`;
-        }
-        html += `<td style="text-align:left;font-weight:${i===0?'700':'400'}">${i===0?grp.label:''}</td>`;
-        html += `<td>${label}</td>`;
-        html += `<td>${num(e1)} / ${num(e2)}</td>`;
-        html += `<td class="${hh.kind==='prec'?'num-p':'num-c'}">${eur(e1/1000*hh.price)} / ${eur(e2/1000*hh.price)}</td>`;
-        html += `<td class="num-cdp">${eur(cap171(e1*hh.coef+hh.forfait, hh.plafond)/1000*hh.price)} / ${eur(cap171(e2*hh.coef+hh.forfait, hh.plafond)/1000*hh.price)}</td>`;
-        html += `</tr>`;
-      });
-    });
-  });
-  html += `</tbody></table><div class="source-note">Montants pour le profil sélectionné : ${HH_LABELS[hh.profil]} (${hh.priceLabel}).</div>`;
-  wrap.innerHTML = html;
-}
-
-
 // Volume bonifié plafonné (0 = pas de plafond)
 function cap171(v, plafond){ return plafond > 0 ? Math.min(v, plafond) : v; }
 
 // ═════════════════════════════════════════════════════════════════════
-// COMPARATIF ANCIEN / NOUVEAU BARÈME
-// Ancien : engagement du 16/11/2026 au 10/12/2026 (arrêté du 5 novembre 2026)
-// Nouveau : engagement à partir du 11/12/2026 (arrêté du 8 décembre 2026) — HH_1112 (household.js)
+// BARÈME COMPLET — barème en vigueur pour les engagements à partir du 11/12/2026 (arrêté du 8 décembre 2026)
+// Toutes les catégories de ménage côte à côte (HH_1112, household.js) ; ligne de la simulation en surbrillance.
 // Hypothèse : conditions du Coup de Pouce remplies (remplacement chaudière fossile, PAC agréée, résidence principale)
 // ═════════════════════════════════════════════════════════════════════
-function compare171(container){
-  container.insertAdjacentHTML('beforeend', `
-    <button type="button" class="bareme-toggle" id="cmp171Btn">
-      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
-      <span id="cmp171Label">Voir le comparatif ancien / nouveau barème (11/12/2026)</span>
-    </button>
-    <div class="bareme-wrap" id="cmp171Wrap"></div>
-  `);
-  const btn = container.querySelector('#cmp171Btn');
-  const wrap = container.querySelector('#cmp171Wrap');
-  const label = container.querySelector('#cmp171Label');
-  btn.addEventListener('click', ()=>{
-    const isOpen = wrap.classList.toggle('open');
-    btn.classList.toggle('expanded', isOpen);
-    label.textContent = isOpen ? 'Masquer le comparatif ancien / nouveau barème (11/12/2026)' : 'Voir le comparatif ancien / nouveau barème (11/12/2026)';
-    if(isOpen) buildCompare171(wrap);
-  });
-  wrap.refresh = () => { if(wrap.classList.contains('open')) buildCompare171(wrap); };
-  return wrap;
-}
-
-const CMP171_PROFILS = [
+const BAREME171_PROFILS = [
   { p:'tresmodeste',   label:'Très modeste',   kind:'prec' },
   { p:'modeste',       label:'Modeste',        kind:'prec' },
   { p:'intermediaire', label:'Intermédiaire',  kind:'class' },
   { p:'autre',         label:'Autres ménages', kind:'class' },
 ];
-function buildCompare171(wrap){
+function buildBareme171(wrap){ tableau171(wrap, 'nouveau'); }
+
+// Barème « ancien » : engagements avant le 11/12/2026 hors dérogation (arrêté du 5 novembre 2026)
+// Affiché à part, avec la mention demandée par EBS : opérations engagées avant le 27/11/2026.
+function ancien171(container){
+  container.insertAdjacentHTML('beforeend', `
+    <button type="button" class="bareme-toggle" id="anc171Btn">
+      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+      <span id="anc171Label">Voir l'ancien barème (opérations engagées avant le 27/11/2026)</span>
+    </button>
+    <div class="bareme-wrap" id="anc171Wrap"></div>
+  `);
+  const btn = container.querySelector('#anc171Btn');
+  const wrap = container.querySelector('#anc171Wrap');
+  const label = container.querySelector('#anc171Label');
+  btn.addEventListener('click', ()=>{
+    const isOpen = wrap.classList.toggle('open');
+    btn.classList.toggle('expanded', isOpen);
+    label.textContent = isOpen ? "Masquer l'ancien barème" : "Voir l'ancien barème (opérations engagées avant le 27/11/2026)";
+    if(isOpen) tableau171(wrap, 'ancien');
+  });
+  wrap.refresh = () => { if(wrap.classList.contains('open')) tableau171(wrap, 'ancien'); };
+  return wrap;
+}
+
+function tableau171(wrap, version){
+  const ancien = version === 'ancien';
   const pc=parseFloat(document.getElementById('f-pc').value)||0;
   const pp=parseFloat(document.getElementById('f-pp').value)||0;
   if(!pc || !pp){
-    wrap.innerHTML = `<div style="padding:12px;font-size:12px;color:var(--text-3)">Renseignez le prix classique et le prix précarité pour afficher le comparatif.</div>`;
+    wrap.innerHTML = `<div style="padding:12px;font-size:12px;color:var(--text-3)">Renseignez le prix classique et le prix précarité pour afficher le barème.</div>`;
     return;
   }
-  const ancien = HH_COEF['BAR-TH-171'].new;
-  const nouveau = HH_1112['BAR-TH-171'];
-  const versions = [
-    { titre:'ANCIEN BARÈME — engagement du 16/11/2026 au 10/12/2026', coef:p=>(ancien[p] ?? ancien.autre), forfait:()=>0, plafond:()=>0 },
-    { titre:'NOUVEAU BARÈME — engagement à partir du 11/12/2026 (arrêté du 8 décembre 2026)', coef:p=>nouveau.coef[p], forfait:p=>nouveau.forfait[p], plafond:p=>nouveau.plafond[p] },
-  ];
+  const curZone=document.getElementById('f-zone').value;
+  const curType=document.getElementById('f-type').value;
+  const curSurf=parseFloat(document.getElementById('f-surf').value)||0;
+  const curBand = curType==='maison'
+    ? (curSurf<70?'<70':(curSurf<90?'70-90':'>=90'))
+    : (curSurf<35?'<35':(curSurf<60?'35-60':'>=60'));
+  const old = HH_COEF['BAR-TH-171'].new;   // ×5 / ×3 / ×5 (arrêté du 5 novembre 2026), sans forfait
+  const b = ancien
+    ? { coef:{ tresmodeste:old.tresmodeste, modeste:old.modeste, intermediaire:old.autre, autre:old.autre }, forfait:{tresmodeste:0,modeste:0,intermediaire:0,autre:0}, plafond:{tresmodeste:0,modeste:0,intermediaire:0,autre:0} }
+    : HH_1112['BAR-TH-171'];
+  const prime = (v, pr) => eur(cap171(v*b.coef[pr.p] + b.forfait[pr.p], b.plafond[pr.p])/1000*(pr.kind==='prec'?pp:pc));
   const rows = [
     {type:'maison', label:'Maison', bands:[['< 70 m²','<70'],['70–90 m²','70-90'],['≥ 90 m²','>=90']]},
     {type:'appt', label:'Appartement', bands:[['< 35 m²','<35'],['35–60 m²','35-60'],['≥ 60 m²','>=60']]},
   ];
   const f = n => n.toLocaleString('fr-FR');
-  const prime = (v, prof, ver) => {
-    const price = prof.kind==='prec' ? pp : pc;
-    return eur(cap171(v*ver.coef(prof.p) + ver.forfait(prof.p), ver.plafond(prof.p))/1000*price);
-  };
   // Tableau resserré pour tenir dans la largeur du simulateur, sans défilement horizontal
-  let html = `<style>table.cmp171{font-size:10.5px;min-width:0}table.cmp171 th,table.cmp171 td{padding:6px 3px;white-space:nowrap}table.cmp171 th{white-space:normal}</style>`;
-  versions.forEach(ver=>{
-    html += `<div style="font-weight:700;padding:12px 4px 6px;color:var(--navy-dk);font-size:12.5px">${ver.titre}</div><table class="bareme cmp171"><thead><tr>
+  let html = `<style>table.bar171{font-size:10.5px;min-width:0}table.bar171 th,table.bar171 td{padding:6px 3px;white-space:nowrap}table.bar171 th{white-space:normal}</style>
+    ${ancien
+      ? `<div style="font-weight:800;padding:12px 4px 2px;color:#B42318;font-size:13px">ANCIEN BARÈME — CONCERNE UNIQUEMENT LES OPÉRATIONS ENGAGÉES AVANT LE 27/11/2026</div><div style="padding:0 4px 6px;font-size:11.5px;color:var(--text-3)">Coup de Pouce sans forfait (arrêté du 5 novembre 2026). Pour toute opération engagée à partir du 27/11/2026, utiliser le barème complet ci-dessus.</div>`
+      : `<div style="font-weight:700;padding:12px 4px 6px;color:var(--navy-dk);font-size:12.5px">Barème en vigueur — engagement à partir du 11/12/2026 (arrêté du 8 décembre 2026)</div>`}
+    <table class="bareme bar171"><thead><tr>
       <th>Zone</th><th>Type</th><th>Surface</th><th>kWh cumac<br>Etas1 / Etas2</th><th>Sans bonif.</th>
-      ${CMP171_PROFILS.map(pr=>`<th>${pr.label}</th>`).join('')}
+      ${BAREME171_PROFILS.map(pr=>`<th>${pr.label}</th>`).join('')}
     </tr></thead><tbody>`;
-    ['H1','H2','H3'].forEach(zone=>{
-      rows.forEach(grp=>{
-        grp.bands.forEach(([lab,band],i)=>{
-          const [e1,e2] = REF171[zone][grp.type][band];
-          html += `<tr class="${i===grp.bands.length-1?'grp-end':''}">`;
-          if(grp.type==='maison' && i===0) html += `<td class="zone-cell z-${zone.toLowerCase()}" rowspan="6">${zone}</td>`;
-          html += `<td style="text-align:left;font-weight:${i===0?'700':'400'}">${i===0?grp.label:''}</td><td>${lab}</td>`;
-          html += `<td>${num(e1)} / ${num(e2)}</td><td class="num-c">${eur(e1/1000*pc)} / ${eur(e2/1000*pc)}</td>`;
-          CMP171_PROFILS.forEach(pr=>{
-            html += `<td class="${pr.kind==='prec'?'num-p':'num-cdp'}">${prime(e1,pr,ver)} / ${prime(e2,pr,ver)}</td>`;
-          });
-          html += `</tr>`;
+  ['H1','H2','H3'].forEach(zone=>{
+    rows.forEach(grp=>{
+      grp.bands.forEach(([lab,band],i)=>{
+        const [e1,e2] = REF171[zone][grp.type][band];
+        const isCur = zone===curZone && grp.type===curType && band===curBand;
+        html += `<tr class="${isCur?'hl':''} ${i===grp.bands.length-1?'grp-end':''}">`;
+        if(grp.type==='maison' && i===0) html += `<td class="zone-cell z-${zone.toLowerCase()}" rowspan="6">${zone}</td>`;
+        html += `<td style="text-align:left;font-weight:${i===0?'700':'400'}">${i===0?grp.label:''}</td><td>${lab}</td>`;
+        html += `<td>${num(e1)} / ${num(e2)}</td><td class="num-c">${eur(e1/1000*pc)} / ${eur(e2/1000*pc)}</td>`;
+        BAREME171_PROFILS.forEach(pr=>{
+          html += `<td class="${pr.kind==='prec'?'num-p':'num-cdp'}">${prime(e1,pr)} / ${prime(e2,pr)}</td>`;
         });
+        html += `</tr>`;
       });
     });
-    html += `</tbody></table>`;
   });
-  html += `<div class="source-note" style="padding:10px 12px">Prix : classique ${f(pc)} €/MWhc · précarité ${f(pp)} €/MWhc. Prix précarité : très modestes et modestes · prix classique : revenus intermédiaires et autres ménages. Etas1 : 111 % ≤ Etas &lt; 140 % · Etas2 : Etas ≥ 140 %. Conditions du Coup de Pouce supposées remplies (remplacement d'une chaudière charbon, fioul ou gaz ; PAC agréée ; résidence principale). Ancien barème : très modeste ×5, modeste ×3, intermédiaire et autres ménages ×5. Nouveau barème : très modeste ×5 + 358 000 kWhc, modeste ×3 + 358 000 kWhc (volume plafonné à 800 000 kWhc pour ces deux catégories), revenus intermédiaires ×5 + 690 000 kWhc, autres ménages ×5 ; ne s'applique pas si un dossier MaPrimeRénov' a été déposé avant le 01/01/2027 (hors refus).</div>`;
+  html += `</tbody></table>
+    <div class="source-note" style="padding:10px 12px">Prix : classique ${f(pc)} €/MWhc · précarité ${f(pp)} €/MWhc. Prix précarité : très modestes et modestes · prix classique : revenus intermédiaires et autres ménages. Etas1 : 111 % ≤ Etas &lt; 140 % · Etas2 : Etas ≥ 140 %. « Sans bonif. » au prix classique. Coup de Pouce (conditions supposées remplies : remplacement d'une chaudière charbon, fioul ou gaz ; PAC agréée ; résidence principale) : ${ancien ? 'très modeste ×5, modeste ×3, revenus intermédiaires et autres ménages ×5, sans forfait.' : 'très modeste ×5 + 358 000 kWhc, modeste ×3 + 358 000 kWhc (volume plafonné à 800 000 kWhc pour ces deux catégories), revenus intermédiaires ×5 + 690 000 kWhc, autres ménages ×5.'} La simulation au-dessus suit la date d'engagement saisie.</div>`;
   wrap.innerHTML = html;
 }
