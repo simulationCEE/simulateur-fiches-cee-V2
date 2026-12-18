@@ -154,7 +154,8 @@ function renderBAT163(body){
 
     const pbs=[];
     if(r.incompl.length) pbs.push(`PAC ${r.incompl.join(', ')} : puissance nominale à renseigner (elle sert au facteur R)`);
-    if(r.incoh.length) pbs.push(`PAC ${r.incoh.join(', ')} : la puissance saisie ne correspond pas au choix « ≤ 400 kW / &gt; 400 kW »`);
+    // Information seulement (le calcul suit le menu) : mélanger des PAC ≤ 400 kW et > 400 kW est autorisé
+    if(r.incoh.length) pbs.push(`PAC ${r.incoh.map(n=>`${n} (${num(r.liste[n-1].p)} kW)`).join(', ')} : la puissance saisie relève de l'autre régime (la fiche distingue « ≤ 400 kW » → Etas et « &gt; 400 kW » → COP ; une PAC de 400 kW pile est donc ≤ 400 kW). Le calcul suit le choix du menu : vérifiez-le`);
     if(r.pchSaisie > 0 && r.pchSaisie < r.ppac) pbs.push(`la puissance utile de la chaufferie (${num(r.pchSaisie)} kW) ne peut pas être inférieure à la somme des PAC (${num(r.ppac)} kW)`);
     const warn=document.getElementById('warnElig163');
     if(pbs.length){ warn.innerHTML=`⚠ <b>À vérifier :</b> ${pbs.join(' · ')}.`; warn.classList.add('show'); }
