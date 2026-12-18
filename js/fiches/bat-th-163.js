@@ -117,8 +117,10 @@ function renderBAT163(body){
     const pchSaisie = parseFloat(document.getElementById('f-pch').value);
     const pch = pchSaisie > 0 ? pchSaisie : ppac;
     const forfaits = liste.map(x=>forfaitPac163(x, zone));
-    const nonElig = forfaits.map((f,i)=>f==null ? i+1 : 0).filter(Boolean);
-    const brut = nonElig.length ? 0 : Math.min(...forfaits);
+    // PAC incomplète (puissance, Etas ou COP non saisi) ≠ PAC sous le seuil
+    const incompl = liste.map((x,i)=>(!(x.p>0) || (x.gt ? isNaN(x.cop) : isNaN(x.etas))) ? i+1 : 0).filter(Boolean);
+    const nonElig = forfaits.map((f,i)=>(f==null && !incompl.includes(i+1)) ? i+1 : 0).filter(Boolean);
+    const brut = (nonElig.length || incompl.length) ? 0 : Math.min(...forfaits);
     const ratio = pch > 0 ? ppac/pch : 0;
     const R = ratio >= 0.4 ? 1 : ratio;
     const coefficientCoupDePouce = remplacementFossile ? 3 : 1;
@@ -127,7 +129,7 @@ function renderBAT163(body){
     // Montant de chaque mode de calcul (≤ 400 kW : Etas · > 400 kW : COP) : plus petit montant des PAC de ce mode
     const modeMin = gt => { const fs = forfaits.filter((f,i)=>liste[i].gt===gt && f!=null); return fs.length ? Math.min(...fs) : null; };
     const modes = { le400: modeMin(false), gt400: modeMin(true), nLe: liste.filter(x=>!x.gt).length, nGt: liste.filter(x=>x.gt).length };
-    return { kwh:kwhc, modes, prime:kwhc/1000*pc, R, ratio, ppac, pch, pchSaisie, brut, nonElig, differentes, liste, remplacementFossile };
+    return { kwh:kwhc, modes, incompl, prime:kwhc/1000*pc, R, ratio, ppac, pch, pchSaisie, brut, nonElig, differentes, liste, remplacementFossile };
   }
 
   let adjWrap;
@@ -139,6 +141,7 @@ function renderBAT163(body){
     document.getElementById('f-ppac').value = r.ppac;
 
     const pbs=[];
+    if(r.incompl.length) pbs.push(`PAC ${r.incompl.join(', ')} : à compléter (puissance nominale, puis Etas si ≤ 400 kW ou COP si &gt; 400 kW)`);
     if(r.nonElig.length) pbs.push(`PAC ${r.nonElig.join(', ')} : sous le seuil d'éligibilité (Etas ≥ 111 % si ≤ 400 kW, COP ≥ 3,4 si &gt; 400 kW)`);
     if(r.pchSaisie > 0 && r.pchSaisie < r.ppac) pbs.push(`la puissance utile de la chaufferie (${num(r.pchSaisie)} kW) ne peut pas être inférieure à la somme des PAC (${num(r.ppac)} kW)`);
     const warn=document.getElementById('warnElig163');
