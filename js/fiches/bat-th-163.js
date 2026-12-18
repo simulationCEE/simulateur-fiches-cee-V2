@@ -1,16 +1,33 @@
 // ═══════════════════════════════════════════════════════════════════════
 // RENDER: BAT-TH-163 (PAC tertiaire)
 // ═══════════════════════════════════════════════════════════════════════
+// Montants en kWh cumac / m² (fiche BAT-TH-163 vA81-2)
+const FORFAIT163_LE400 = {
+  '111-126': {H1:1100,H2:900,H3:600},
+  '126-175': {H1:1200,H2:1000,H3:700},
+  '175+':    {H1:1300,H2:1000,H3:700},
+};
+const FORFAIT163_GT400 = {
+  '3.4-4.5': {H1:1100,H2:900,H3:600},
+  '4.5+':    {H1:1200,H2:1000,H3:700},
+};
+
+// Une PAC : régime selon SA puissance nominale (≤ 400 kW → Etas, > 400 kW → COP).
+// Renvoie le forfait /m² de la zone, ou null si la PAC n'atteint pas le seuil d'éligibilité.
+function forfaitPac163(pac, zone){
+  if(pac.p > 400){
+    if(!(pac.cop >= 3.4)) return null;
+    return FORFAIT163_GT400[pac.cop >= 4.5 ? '4.5+' : '3.4-4.5'][zone];
+  }
+  if(!(pac.etas >= 111)) return null;
+  return FORFAIT163_LE400[pac.etas < 126 ? '111-126' : (pac.etas < 175 ? '126-175' : '175+')][zone];
+}
+
 function renderBAT163(body){
-  body.insertAdjacentHTML('beforeend', `<div class="cond-box"><b>Conditions :</b> PAC tertiaire · Pas de précarité en tertiaire · ≤ 400 kW → seuil sur Etas · &gt; 400 kW → seuil sur COP (EN 14511-2) · Facteur secteur et facteur R applicables · Coup de Pouce ×3 si remplacement d'une chaudière au charbon, fioul ou gaz</div>`);
+  body.insertAdjacentHTML('beforeend', `<div class="cond-box"><b>Conditions :</b> PAC tertiaire · Pas de précarité en tertiaire · Critère par PAC, selon sa propre puissance nominale : ≤ 400 kW → Etas ≥ 111 % (126 % en basse température) · &gt; 400 kW → COP ≥ 3,4 (EN 14511-2) · <b>Plusieurs PAC</b> : PAC identiques → montant de la PAC ; PAC différentes (régime de puissance, classe d'Etas ou de COP) → montant de la PAC la moins performante · Facteur R calculé sur la <b>somme</b> des puissances des PAC installées / puissance utile de la chaufferie après travaux · Coup de Pouce ×3 si remplacement d'une chaudière au charbon, fioul ou gaz</div>`);
   body.insertAdjacentHTML('beforeend', `
     <div class="field-row">
       <div class="field"><label>Zone climatique</label><select id="f-zone"><option>H1</option><option>H2</option><option>H3</option></select></div>
-      <div class="field"><label>Puissance thermique nominale PAC <span class="hint">kW — total installé</span></label><input type="number" id="f-ppac" value="200"></div>
-    </div>
-    <div class="field-row">
-      <div class="field" id="field-etas"><label>Etas de la PAC (%)</label><input type="number" id="f-etas" value="140"></div>
-      <div class="field" id="field-cop" style="display:none"><label>COP de la PAC <span class="hint">EN 14511-2</span></label><input type="number" id="f-cop" value="4" step="0.1"></div>
       <div class="field"><label>Secteur d'activité</label>
         <select id="f-sect"><option value="1.2">Bureaux (×1,2)</option><option value="1.1">Santé (×1,1)</option>
         <option value="0.8">Enseignement (×0,8)</option><option value="0.9">Commerces (×0,9)</option>
@@ -18,8 +35,15 @@ function renderBAT163(body){
       </div>
     </div>
     <div class="field-row">
-      <div class="field"><label>Surface totale chauffée <span class="hint">m²</span></label><input type="number" id="f-surf" value="1000"></div>
-      <div class="field"><label>Puissance chaufferie <span class="hint">kW — total après travaux</span></label><input type="number" id="f-pch" value="400"></div>
+      <div class="field"><label>Surface totale chauffée <span class="hint">m² — chauffée par la ou les PAC</span></label><input type="number" id="f-surf" value="1000"></div>
+      <div class="field"></div>
+    </div>
+    <div style="font-weight:700;font-size:13px;color:var(--navy-dk);margin:6px 0 4px">Pompe(s) à chaleur installée(s) <span class="hint" style="font-weight:400">une ligne par PAC · « Dupliquer » pour plusieurs PAC du même modèle</span></div>
+    <div id="pacs163"></div>
+    <button type="button" class="bareme-toggle" id="addPac163" style="margin:2px 0 10px">+ Ajouter une PAC</button>
+    <div class="field-row">
+      <div class="field"><label>Puissance nominale de la ou des pompes à chaleur nouvellement installée(s) <span class="hint">kW — somme des PAC ci-dessus</span></label><input type="number" id="f-ppac" value="0" readonly tabindex="-1" style="background:var(--bg);color:var(--text-2);cursor:default"></div>
+      <div class="field"><label>Puissance totale utile de la nouvelle chaufferie <span class="hint">kW — après travaux, PAC comprises, hors secours · à renseigner si des anciens équipements ont été gardés (vide = PAC seules)</span></label><input type="number" id="f-pch" value="" placeholder="ex : 400"></div>
     </div>
     <div class="field">
       <label>Remplacement d'une chaudière à combustible fossile</label>
@@ -29,66 +53,78 @@ function renderBAT163(body){
       </select>
     </div>
     <div class="field"><label>Prix Classique <span class="hint">€/MWhc</span></label><input type="number" id="f-pc" value="" step="0.1" placeholder="ex : 7,8"></div>
+    <div class="warn-box" id="warnElig163"></div>
     <div class="divider"></div>
     <div class="results" id="results"></div>
-    <div class="source-note">Source : BAT-TH-163 vA81-2 · DV : 22 ans · Prime toujours calculée sur la surface totale (jamais un prix au m²) · Coup de Pouce ×3 en cas de remplacement d'une chaudière charbon, fioul ou gaz</div>
+    <div class="source-note">Source : BAT-TH-163 vA81-2 à compter du 30-04-2026 (opérations engagées jusqu'au 31/12/2030) · DV : 22 ans · Montant = forfait /m² (PAC la moins performante) × facteur secteur × surface chauffée × facteur R · Prime toujours calculée sur la surface totale (jamais un prix au m²) · Coup de Pouce ×3 en cas de remplacement d'une chaudière charbon, fioul ou gaz</div>
   `);
   const baremeWrap = bareme(body, buildBareme163);
 
-  const ppacInput = document.getElementById('f-ppac');
-  function toggleRegime(){
-    const gt400 = (parseFloat(ppacInput.value)||0) > 400;
-    document.getElementById('field-etas').style.display = gt400 ? 'none' : '';
-    document.getElementById('field-cop').style.display = gt400 ? '' : 'none';
+  // ── Liste des PAC (ajout, duplication, suppression) ──
+  const box = document.getElementById('pacs163');
+  let nPac = 0;
+  function pacHtml(p, etas, cop){
+    nPac++;
+    return `
+      <div class="pac163" style="border:1px solid var(--border);border-radius:8px;padding:8px 10px 2px;margin-bottom:8px">
+        <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;color:var(--navy-dk);margin-bottom:4px">
+          <span class="pac-title">PAC</span>
+          <span><a href="#" class="pac-dup" style="font-weight:500;margin-right:12px">Dupliquer</a><a href="#" class="pac-del" style="font-weight:500">Retirer</a></span>
+        </div>
+        <div class="field-row align-inputs">
+          <div class="field"><label>Puissance nominale de la PAC <span class="hint">kW</span></label><input type="number" class="pac-p" value="${p}" min="0"></div>
+          <div class="field pac-etas-f"><label>Coefficient d'efficacité énergétique saisonnière Etas <span class="hint">%</span></label><input type="number" class="pac-etas" value="${etas}" min="0"></div>
+          <div class="field pac-cop-f" style="display:none"><label>COP <span class="hint">EN 14511-2, sortie 35 °C · PAC &gt; 400 kW</span></label><input type="number" class="pac-cop" value="${cop}" step="0.1" min="0"></div>
+        </div>
+      </div>`;
   }
-  ppacInput.addEventListener('input', toggleRegime);
+  function addPac(p, etas, cop, after){
+    if(after) after.insertAdjacentHTML('afterend', pacHtml(p, etas, cop));
+    else box.insertAdjacentHTML('beforeend', pacHtml(p, etas, cop));
+  }
+  addPac(200, 140, 4);
+  document.getElementById('addPac163').addEventListener('click', ()=>{ addPac(0, '', ''); calc(); });
+  box.addEventListener('click', e=>{
+    const dup = e.target.closest('.pac-dup'), del = e.target.closest('.pac-del');
+    if(!dup && !del) return;
+    e.preventDefault();
+    const row = e.target.closest('.pac163');
+    if(dup) addPac(row.querySelector('.pac-p').value, row.querySelector('.pac-etas').value, row.querySelector('.pac-cop').value, row);
+    if(del && box.querySelectorAll('.pac163').length > 1) row.remove();
+    calc();
+  });
+  box.addEventListener('input', ()=>calc());
 
-  const FORFAIT_LE400 = {
-    '111-126': {H1:1100,H2:900,H3:600},
-    '126-175': {H1:1200,H2:1000,H3:700},
-    '175+':    {H1:1300,H2:1000,H3:700},
-  };
-  const FORFAIT_GT400 = {
-    '3.4-4.5': {H1:1100,H2:900,H3:600},
-    '4.5+':    {H1:1200,H2:1000,H3:700},
-  };
+  function pacs(){
+    return [...box.querySelectorAll('.pac163')].map((r,i)=>{
+      const p = parseFloat(r.querySelector('.pac-p').value)||0;
+      const gt = p > 400;
+      r.querySelector('.pac-title').textContent = `PAC ${i+1} — ${gt ? '> 400 kW : critère COP' : '≤ 400 kW : critère Etas'}`;
+      r.querySelector('.pac-etas-f').style.display = gt ? 'none' : '';
+      r.querySelector('.pac-cop-f').style.display = gt ? '' : 'none';
+      return { p, gt, etas: parseFloat(r.querySelector('.pac-etas').value), cop: parseFloat(r.querySelector('.pac-cop').value) };
+    });
+  }
 
   // Fonction de calcul unique — résultat principal, tableau ajustable et reverse solver
   function calcCore163(surf){
     const zone=document.getElementById('f-zone').value;
     const sect=parseFloat(document.getElementById('f-sect').value);
     const pc=parseFloat(document.getElementById('f-pc').value)||0;
-    const ppac=parseFloat(document.getElementById('f-ppac').value)||0;
-    const pch=parseFloat(document.getElementById('f-pch').value)||1;
     const remplacementFossile = document.getElementById('f-remplacement-fossile').value === 'oui';
-    const gt400 = ppac > 400;
-
-    let brut;
-    if(gt400){
-      const cop=parseFloat(document.getElementById('f-cop').value)||0;
-      brut = FORFAIT_GT400[cop>=4.5 ? '4.5+' : '3.4-4.5'][zone];
-    } else {
-      const etas=parseFloat(document.getElementById('f-etas').value)||0;
-      const band = etas<126 ? '111-126' : (etas<175 ? '126-175' : '175+');
-      brut = FORFAIT_LE400[band][zone];
-    }
-
-    const R = (ppac/pch)>=0.4 ? 1 : ppac/pch;
-
-    // Coup de Pouce : coefficient ×3 si remplacement
-    // d'une chaudière au charbon, au fioul ou au gaz.
+    const liste = pacs();
+    const ppac = liste.reduce((a,x)=>a+x.p, 0);
+    const pchSaisie = parseFloat(document.getElementById('f-pch').value);
+    const pch = pchSaisie > 0 ? pchSaisie : ppac;
+    const forfaits = liste.map(x=>forfaitPac163(x, zone));
+    const nonElig = forfaits.map((f,i)=>f==null ? i+1 : 0).filter(Boolean);
+    const brut = nonElig.length ? 0 : Math.min(...forfaits);
+    const ratio = pch > 0 ? ppac/pch : 0;
+    const R = ratio >= 0.4 ? 1 : ratio;
     const coefficientCoupDePouce = remplacementFossile ? 3 : 1;
-
     const kwhc = brut*sect*surf*R*coefficientCoupDePouce;
-
-    return {
-      kwh: kwhc,
-      prime: kwhc/1000*pc,
-      R,
-      gt400,
-      remplacementFossile,
-      coefficientCoupDePouce
-    };
+    const differentes = new Set(forfaits.map((f,i)=>`${liste[i].gt}|${f}`)).size > 1;
+    return { kwh:kwhc, prime:kwhc/1000*pc, R, ratio, ppac, pch, pchSaisie, brut, nonElig, differentes, liste, remplacementFossile };
   }
 
   let adjWrap;
@@ -96,22 +132,25 @@ function renderBAT163(body){
 
   function calc(){
     const surf=parseFloat(document.getElementById('f-surf').value)||0;
+    const r = calcCore163(surf);
+    document.getElementById('f-ppac').value = r.ppac;
 
-    const {
-      kwh:kwhc,
-      prime,
-      R,
-      gt400,
-      remplacementFossile,
-      coefficientCoupDePouce
-    } = calcCore163(surf);
+    const pbs=[];
+    if(r.nonElig.length) pbs.push(`PAC ${r.nonElig.join(', ')} : sous le seuil d'éligibilité (Etas ≥ 111 % si ≤ 400 kW, COP ≥ 3,4 si &gt; 400 kW)`);
+    if(r.pchSaisie > 0 && r.pchSaisie < r.ppac) pbs.push(`la puissance utile de la chaufferie (${num(r.pchSaisie)} kW) ne peut pas être inférieure à la somme des PAC (${num(r.ppac)} kW)`);
+    const warn=document.getElementById('warnElig163');
+    if(pbs.length){ warn.innerHTML=`⚠ <b>À vérifier :</b> ${pbs.join(' · ')}.`; warn.classList.add('show'); }
+    else warn.classList.remove('show');
 
+    const nb = r.liste.length;
+    const montantTxt = nb === 1 ? 'Montant /m² de la PAC'
+      : (r.differentes ? 'Montant /m² — PAC différentes : PAC la moins performante' : `Montant /m² — ${nb} PAC identiques`);
     document.getElementById('results').innerHTML = `
-      <div class="result-row"><span class="result-label">Régime</span><span class="result-val" style="font-size:14px">${gt400?'&gt; 400 kW (COP)':'≤ 400 kW (Etas)'}</span></div>
-      <div class="result-row"><span class="result-label">Facteur R</span><span class="result-val" style="font-size:14px">${R.toFixed(2)}</span></div>
-      <div class="result-row"><span class="result-label">Bonification Coup de Pouce</span><span class="result-val" style="font-size:14px">${remplacementFossile ? '×3' : 'Aucune'}</span></div>
-      <div class="result-row"><span class="result-label">kWh cumac total</span><span class="result-val" style="font-size:14px">${kwh(kwhc)}</span></div>
-      <div class="result-row hi"><span class="result-label">Prime Classique (totale)</span><span class="result-val">${eur(prime)}</span></div>
+      <div class="result-row"><span class="result-label">${montantTxt}</span><span class="result-val" style="font-size:14px">${r.brut ? num(r.brut)+' kWhc/m²' : '—'}</span></div>
+      <div class="result-row"><span class="result-label">Facteur R : ${num(r.ppac)} kW de PAC / ${num(r.pch)} kW de chaufferie = ${(r.ratio*100).toLocaleString('fr-FR',{maximumFractionDigits:1})} % ${r.ratio>=0.4?'(≥ 40 % → R = 1)':'(&lt; 40 % → R = rapport)'}</span><span class="result-val" style="font-size:14px">${r.R.toFixed(2).replace('.',',')}</span></div>
+      <div class="result-row"><span class="result-label">Bonification Coup de Pouce</span><span class="result-val" style="font-size:14px">${r.remplacementFossile ? '×3' : 'Aucune'}</span></div>
+      <div class="result-row"><span class="result-label">kWh cumac total</span><span class="result-val" style="font-size:14px">${kwh(r.kwh)}</span></div>
+      <div class="result-row hi"><span class="result-label">Prime Classique (totale)</span><span class="result-val">${eur(r.prime)}</span></div>
     `;
 
     if(!adjWrap){
@@ -119,10 +158,7 @@ function renderBAT163(body){
         unitLabel:'m²', paramLabel:'Surface', defaultStep:50, defaultRep:2,
         getBase: () => parseFloat(document.getElementById('f-surf').value)||0,
         minValid: 0,
-        calc: (val) => {
-          const r = calcCore163(val);
-          return {kwh:r.kwh, prime:r.prime};
-        }
+        calc: (val) => { const x = calcCore163(val); return {kwh:x.kwh, prime:x.prime}; }
       });
     } else {
       adjWrap.refresh();
@@ -131,10 +167,7 @@ function renderBAT163(body){
     if(!revWrap){
       revWrap = reverseSolver(body, {
         quantityLabel:'surface', unitLabel:'m²', min:0, max:50000,
-        calc: (val) => {
-          const r = calcCore163(val);
-          return {prime:r.prime};
-        }
+        calc: (val) => { const x = calcCore163(val); return {prime:x.prime}; }
       });
     } else {
       revWrap.refresh();
@@ -143,17 +176,18 @@ function renderBAT163(body){
     baremeWrap.refresh();
   }
 
-  toggleRegime();
   body.querySelectorAll('input,select').forEach(i=>i.addEventListener('input',calc));
   calc();
 }
 
 function buildBareme163(wrap){
   const curZone=document.getElementById('f-zone').value;
-  const curPpac=parseFloat(document.getElementById('f-ppac').value)||0;
-  const curGt400 = curPpac > 400;
-  const curEtas=parseFloat(document.getElementById('f-etas').value)||0;
-  const curCop=parseFloat(document.getElementById('f-cop').value)||0;
+  // Surlignage : PAC la moins performante (celle qui fixe le montant)
+  const rows=[...document.querySelectorAll('#pacs163 .pac163')].map(r=>({p:parseFloat(r.querySelector('.pac-p').value)||0, etas:parseFloat(r.querySelector('.pac-etas').value)||0, cop:parseFloat(r.querySelector('.pac-cop').value)||0}));
+  const worst = rows.reduce((w,x)=>{ const f=forfaitPac163(x,curZone)||0, fw=w?(forfaitPac163(w,curZone)||0):Infinity; return f<fw?x:w; }, null) || {p:0,etas:0,cop:0};
+  const curGt400 = worst.p > 400;
+  const curEtas=worst.etas;
+  const curCop=worst.cop;
 
   let html = `<table class="bareme"><thead><tr>
     <th colspan="5">PAC de puissance thermique nominale ≤ 400 kW — seuil sur Etas</th>
