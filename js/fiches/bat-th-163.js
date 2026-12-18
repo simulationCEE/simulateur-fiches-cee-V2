@@ -124,7 +124,10 @@ function renderBAT163(body){
     const coefficientCoupDePouce = remplacementFossile ? 3 : 1;
     const kwhc = brut*sect*surf*R*coefficientCoupDePouce;
     const differentes = new Set(forfaits.map((f,i)=>`${liste[i].gt}|${f}`)).size > 1;
-    return { kwh:kwhc, prime:kwhc/1000*pc, R, ratio, ppac, pch, pchSaisie, brut, nonElig, differentes, liste, remplacementFossile };
+    // Montant de chaque mode de calcul (≤ 400 kW : Etas · > 400 kW : COP) : plus petit montant des PAC de ce mode
+    const modeMin = gt => { const fs = forfaits.filter((f,i)=>liste[i].gt===gt && f!=null); return fs.length ? Math.min(...fs) : null; };
+    const modes = { le400: modeMin(false), gt400: modeMin(true), nLe: liste.filter(x=>!x.gt).length, nGt: liste.filter(x=>x.gt).length };
+    return { kwh:kwhc, modes, prime:kwhc/1000*pc, R, ratio, ppac, pch, pchSaisie, brut, nonElig, differentes, liste, remplacementFossile };
   }
 
   let adjWrap;
@@ -145,8 +148,13 @@ function renderBAT163(body){
     const nb = r.liste.length;
     const montantTxt = nb === 1 ? 'Montant /m² de la PAC'
       : (r.differentes ? 'Montant /m² — PAC différentes : PAC la moins performante' : `Montant /m² — ${nb} PAC identiques`);
-    document.getElementById('results').innerHTML = `
-      <div class="result-row"><span class="result-label">${montantTxt}</span><span class="result-val" style="font-size:14px">${r.brut ? num(r.brut)+' kWhc/m²' : '—'}</span></div>
+    const m = r.modes, deuxModes = m.nLe > 0 && m.nGt > 0;
+    const modesHtml = deuxModes ? `
+      <div class="result-row"><span class="result-label">Mode PAC ≤ 400 kW (Etas) — ${m.nLe} PAC</span><span class="result-val" style="font-size:14px">${m.le400!=null ? num(m.le400)+' kWhc/m²' : '—'}</span></div>
+      <div class="result-row"><span class="result-label">Mode PAC &gt; 400 kW (COP) — ${m.nGt} PAC</span><span class="result-val" style="font-size:14px">${m.gt400!=null ? num(m.gt400)+' kWhc/m²' : '—'}</span></div>` : '';
+    const montantLbl = deuxModes ? 'Montant /m² retenu — PAC ≤ 400 kW et &gt; 400 kW : mode le moins disant' : montantTxt;
+    document.getElementById('results').innerHTML = `${modesHtml}
+      <div class="result-row"><span class="result-label">${montantLbl}</span><span class="result-val" style="font-size:14px">${r.brut ? num(r.brut)+' kWhc/m²' : '—'}</span></div>
       <div class="result-row"><span class="result-label">Facteur R : ${num(r.ppac)} kW de PAC / ${num(r.pch)} kW de chaufferie = ${(r.ratio*100).toLocaleString('fr-FR',{maximumFractionDigits:1})} % ${r.ratio>=0.4?'(≥ 40 % → R = 1)':'(&lt; 40 % → R = rapport)'}</span><span class="result-val" style="font-size:14px">${r.R.toFixed(2).replace('.',',')}</span></div>
       <div class="result-row"><span class="result-label">Bonification Coup de Pouce</span><span class="result-val" style="font-size:14px">${r.remplacementFossile ? '×3' : 'Aucune'}</span></div>
       <div class="result-row"><span class="result-label">kWh cumac total</span><span class="result-val" style="font-size:14px">${kwh(r.kwh)}</span></div>
